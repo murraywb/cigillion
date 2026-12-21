@@ -1,0 +1,55 @@
+# Cigillion
+
+A daily trivia game where every question is about cigarettes: brands, slang, films, books, music, sport, science and smoking around the world.
+
+The rarer your correct answer, the further your cigarette burns. Smoke all 60mm to reach the filter.
+
+| Bracket | How rare | Burn |
+|---|---|---|
+| Didn't inhale | 15%+ of players said it | +2mm |
+| Decent toke | 5–15% | +5mm |
+| Fat cloud | 1.5–5% | +8mm |
+| Smoke rings | under 1.5% | +12mm |
+
+Each pack has 7 questions with 25 seconds each. Wrong guesses cost only time. The daily pack is the same for everyone on a given date; Unlimited deals a random pack.
+
+## Running it
+
+It's a static site with no build step or dependencies. Either open `index.html` in a browser, or serve the folder:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then visit http://localhost:8000.
+
+## Project layout
+
+- `index.html`: page structure and the four screens (start, question, reveal, end)
+- `css/style.css`: the red and white theme, the cigarette, smoke and ash animations
+- `js/game.js`: game loop, answer matching, daily seeding, scoring, sharing, stats (saved in localStorage)
+- `js/questions.js`: the question bank
+
+## Adding questions
+
+Add an entry to `js/questions.js`:
+
+```js
+{
+  id: "unique-slug",
+  cat: "Brands",                      // category chip shown above the question
+  prompt: "Name a cigarette brand.",
+  answers: [
+    ["Marlboro", 30, ["marlborough"]],    // [name, est. % of players, aliases]
+    ["Pall Mall", 4],
+    ["Smoke on the Water", 20, [], [["smoke", "water"]]]  // optional keyword sets
+  ]
+}
+```
+
+The percentage decides the bracket. Matching ignores case, punctuation, accents, a leading "the", plurals and small typos.
+
+## Known limitations
+
+- The rarity percentages are hand-estimated, not measured from real players. A small backend that logs answers would let them be computed from real data.
+- Facts were written from general knowledge and should be spot-checked before a public launch, especially the "Around the World" figures, which change over time.
