@@ -27,6 +27,10 @@
     if (pct >= 1.5) return BRACKETS[3];
     return BRACKETS[4];
   }
+  // The "johnny" backdoor: typing "johnny" is accepted on every question.
+  // Change JOHNNY.bracket to tune how much it's worth (BRACKETS[1]..[4]).
+  const JOHNNY = { name: "Johnny", pct: 0, bracket: BRACKETS[4], keys: ["johnny"], kw: [] };
+
   const LEGEND = [
     [BRACKETS[1], "everyone said it"],
     [BRACKETS[2], "pretty common"],
@@ -134,6 +138,7 @@
   function matchAnswer(q, input) {
     const c = compact(input);
     if (!c) return null;
+    if (c === "johnny") return JOHNNY;
     const cands = [c, singular(c)];
     for (const a of q.answers) if (a.keys.some((k) => cands.includes(k))) return a;
     const n = " " + norm(input) + " ";
@@ -356,7 +361,7 @@
     const questions = packFor(day.pack);
     const results = day.results.map((r) => {
       const q = questions.find((x) => x.id === r.qid) || BANK.find((x) => x.id === r.qid);
-      const answer = r.ans ? q.answers.find((a) => a.name === r.ans) || null : null;
+      const answer = r.ans === JOHNNY.name ? JOHNNY : r.ans ? q.answers.find((a) => a.name === r.ans) || null : null;
       const bracket = answer ? answer.bracket : BRACKETS[0];
       return { q, answer, bracket, how: r.how, typed: r.typed, mm: bracket.mm };
     });
@@ -602,7 +607,8 @@
       card.appendChild(el("p", "rv-prompt", q.prompt));
 
       const you = el("div", "rv-you");
-      const said = r.answer ? `You: ${r.answer.name} (${fmtPct(r.answer.pct)})` : r.how === "skip" ? "You stubbed it out" : "You ran out of time";
+      const said = r.answer === JOHNNY ? "You: Johnny (the backdoor)"
+        : r.answer ? `You: ${r.answer.name} (${fmtPct(r.answer.pct)})` : r.how === "skip" ? "You stubbed it out" : "You ran out of time";
       you.appendChild(el("span", "t", said));
       you.appendChild(el("span", "b br-" + r.bracket.id, r.bracket.name));
       card.appendChild(you);
