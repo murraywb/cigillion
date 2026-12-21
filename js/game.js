@@ -1,23 +1,25 @@
 /* =========================================================
-   CIGILLION — game logic
+   CIGILLION: game logic
+   One shared pack per day. Answers are revealed only at the end.
    ========================================================= */
 (function () {
   "use strict";
 
   // ---------- Tunables ----------
-  const ROD_MM = 60;          // tobacco length: burn this much to reach the filter
-  const QUESTION_TIME = 25;   // seconds per question
-  const ROUND_SIZE = 7;       // questions per pack
-  const STORAGE_KEY = "cigillion-v1";
+  const ROD_MM = 60;            // burn this much to reach the filter
+  const QUESTION_TIME = 25;     // seconds per question
+  const ROUND_SIZE = 7;         // questions per pack
+  const LAUNCH = [2026, 12, 21]; // pack #1 (local date)
+  const STORAGE_KEY = "cigillion-v2";
 
-  // Brackets, lowest to highest. `min` is the minimum estimated % of players
-  // giving the answer for it to land in that bracket (checked high-to-low).
+  // Brackets, lowest to highest. A correct answer's bracket comes from its
+  // estimated % of players (see questions.js).
   const BRACKETS = [
-    { id: 0, name: "Went out",      mm: 0,  emoji: "❌" },
-    { id: 1, name: "Didn't inhale", mm: 2,  emoji: "😶", min: 15 },
-    { id: 2, name: "Decent toke",   mm: 5,  emoji: "💨", min: 5 },
-    { id: 3, name: "Fat cloud",     mm: 8,  emoji: "☁️", min: 1.5 },
-    { id: 4, name: "Smoke rings",   mm: 12, emoji: "⭕", min: 0 },
+    { id: 0, name: "WENT OUT",      mm: 0,  emoji: "❌" },
+    { id: 1, name: "DIDN'T INHALE", mm: 2,  emoji: "😶" },
+    { id: 2, name: "DECENT TOKE",   mm: 5,  emoji: "💨" },
+    { id: 3, name: "FAT CLOUD",     mm: 8,  emoji: "☁️" },
+    { id: 4, name: "SMOKE RINGS",   mm: 12, emoji: "⭕" },
   ];
   function bracketFor(pct) {
     if (pct >= 15) return BRACKETS[1];
@@ -25,8 +27,14 @@
     if (pct >= 1.5) return BRACKETS[3];
     return BRACKETS[4];
   }
+  const LEGEND = [
+    [BRACKETS[1], "everyone said it"],
+    [BRACKETS[2], "pretty common"],
+    [BRACKETS[3], "not many got it"],
+    [BRACKETS[4], "barely anyone"],
+  ];
 
-  // ---------- Helpers ----------
+  // ---------- Small helpers ----------
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
@@ -35,7 +43,26 @@
     return n;
   };
   const rand = (a, b) => a + Math.random() * (b - a);
+  const fmtPct = (p) => (p < 1 ? "<1%" : `${Math.round(p)}%`);
 
+  // ---------- Dates & packs ----------
+  function localDayNumber(d) { // whole days since epoch for a local calendar date
+    return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  }
+  const LAUNCH_DAY = Math.round(Date.UTC(LAUNCH[0], LAUNCH[1] - 1, LAUNCH[2]) / 86400000);
+  function packNumber(d = new Date()) { return Math.max(1, localDayNumber(d) - LAUNCH_DAY + 1); }
+  function prettyDate(d = new Date()) {
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }).toUpperCase();
+  }
+  function untilMidnight() {
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const s = Math.max(0, Math.floor((next - now) / 1000));
+    const p = (n) => String(n).padStart(2, "0");
+    return `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
+  }
+
+  // ---------- Text matching ----------
   function norm(s) {
     return String(s)
       .toLowerCase()
@@ -48,7 +75,6 @@
   }
   const compact = (s) => norm(s).replace(/ /g, "");
   const singular = (c) => (c.length > 3 && c.endsWith("s") ? c.slice(0, -1) : c);
-
   function lev(a, b, max) {
     if (Math.abs(a.length - b.length) > max) return max + 1;
     let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -56,8 +82,7 @@
       const cur = [i];
       let rowMin = i;
       for (let j = 1; j <= b.length; j++) {
-        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
         if (cur[j] < rowMin) rowMin = cur[j];
       }
       if (rowMin > max) return max + 1;
@@ -67,14 +92,14 @@
   }
   const tolerance = (len) => (len <= 4 ? 0 : len <= 7 ? 1 : 2);
 
-  // Seeded RNG for the daily pack
+  // ---------- Seeded randomness ----------
   function hashStr(s) {
     let h = 1779033703 ^ s.length;
     for (let i = 0; i < s.length; i++) {
       h = Math.imul(h ^ s.charCodeAt(i), 3432918353);
       h = (h << 13) | (h >>> 19);
     }
-    return (h >>> 0);
+    return h >>> 0;
   }
   function mulberry32(a) {
     return function () {
@@ -92,16 +117,8 @@
     }
     return a;
   }
-  function todayKey() {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  }
-  function prettyDate() {
-    return new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  }
-  const fmtPct = (p) => (p < 1 ? "<1%" : `${Math.round(p)}%`);
 
-  // ---------- Question bank prep ----------
+  // ---------- Question bank ----------
   const BANK = (window.CIG_QUESTIONS || []).map((q) => ({
     ...q,
     answers: q.answers.map(([name, pct, aliases = [], kw = []]) => {
@@ -110,12 +127,7 @@
         const c = compact(s);
         if (c) { keys.add(c); keys.add(singular(c)); }
       });
-      return {
-        name, pct,
-        bracket: bracketFor(pct),
-        keys: [...keys],
-        kw: kw.map((set) => set.map(norm)),
-      };
+      return { name, pct, bracket: bracketFor(pct), keys: [...keys], kw: kw.map((set) => set.map(norm)) };
     }),
   }));
 
@@ -123,16 +135,9 @@
     const c = compact(input);
     if (!c) return null;
     const cands = [c, singular(c)];
-    // 1. exact match on name/alias
-    for (const a of q.answers) {
-      if (a.keys.some((k) => cands.includes(k))) return a;
-    }
-    // 2. keyword sets (slogans, long titles)
+    for (const a of q.answers) if (a.keys.some((k) => cands.includes(k))) return a;
     const n = " " + norm(input) + " ";
-    for (const a of q.answers) {
-      if (a.kw.some((set) => set.every((w) => n.includes(w)))) return a;
-    }
-    // 3. forgiving typo match
+    for (const a of q.answers) if (a.kw.some((set) => set.every((w) => n.includes(w)))) return a;
     let best = null, bestD = Infinity;
     for (const a of q.answers) {
       for (const k of a.keys) {
@@ -145,29 +150,106 @@
     return best;
   }
 
-  function pickPack(rng) {
-    const shuffled = shuffle(BANK, rng);
-    const chosen = [], usedCats = new Set();
-    for (const q of shuffled) { // first pass: one per category
-      if (chosen.length >= ROUND_SIZE) break;
-      if (!usedCats.has(q.cat)) { chosen.push(q); usedCats.add(q.cat); }
+  // Deal the bank into packs of 7, spreading categories out. Every pack in a
+  // cycle uses different questions; after a cycle the deck is reshuffled.
+  function packFor(n) {
+    const perCycle = Math.max(1, Math.floor(BANK.length / ROUND_SIZE));
+    const cycle = Math.floor((n - 1) / perCycle);
+    const slot = (n - 1) % perCycle;
+    const rng = mulberry32(hashStr("cigillion-cycle-" + cycle));
+    let pool = shuffle(BANK, rng);
+    let pack = [];
+    for (let p = 0; p <= slot; p++) {
+      pack = [];
+      const used = new Set();
+      while (pack.length < ROUND_SIZE && pool.length) {
+        const counts = {};
+        pool.forEach((q) => (counts[q.cat] = (counts[q.cat] || 0) + 1));
+        let cands = pool.filter((q) => !used.has(q.cat));
+        if (!cands.length) cands = pool;
+        let pick = cands[0];
+        for (const q of cands) if (counts[q.cat] > counts[pick.cat]) pick = q;
+        pack.push(pick);
+        used.add(pick.cat);
+        pool = pool.filter((q) => q !== pick);
+      }
     }
-    for (const q of shuffled) { // top up
-      if (chosen.length >= ROUND_SIZE) break;
-      if (!chosen.includes(q)) chosen.push(q);
-    }
-    return shuffle(chosen, rng);
+    return shuffle(pack, mulberry32(hashStr("cigillion-pack-" + n)));
   }
 
   // ---------- Persistence ----------
-  function loadStore() {
+  function load() {
     try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch { return {}; }
   }
-  function saveStore(s) {
+  function save(s) {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch { /* private mode */ }
   }
 
-  // ---------- Cigarette rendering ----------
+  // ---------- Pixel art (drawn with box-shadows) ----------
+  function pixelArt(host, rows, palette, px) {
+    const shadows = [];
+    rows.forEach((row, y) => {
+      [...row].forEach((ch, x) => {
+        if (palette[ch]) shadows.push(`${(x + 1) * px}px ${(y + 1) * px}px 0 ${palette[ch]}`);
+      });
+    });
+    host.innerHTML = "";
+    const dot = el("i");
+    dot.style.cssText = `left:${-px}px;top:${-px}px;width:${px}px;height:${px}px;box-shadow:${shadows.join(",")}`;
+    host.appendChild(dot);
+    host.style.width = rows[0].length * px + "px";
+    host.style.height = rows.length * px + "px";
+  }
+
+  const CLOUD = [
+    "........wwwwww..........",
+    "......wwwwwwwwww...www..",
+    "...wwwwwwwwwwwwwwwwwwww.",
+    ".wwwwwwwwwwwwwwwwwwwwwww",
+    "wwwwwwwwwwwwwwwwwwwwwwww",
+    "gggwwwwwggggwwwwwwgggggg",
+    ".gggggggggggggggggggggg.",
+  ];
+  const CLOUD_PAL = { w: "#ffffff", g: "#f1dadd" };
+
+  const ASHTRAY = [
+    "..................................",
+    "........ggeewwwwwwwwwwwwwwwwooooooo",
+    "........ggeewwwwwwwwwwwwwwwwooooooo",
+    ".kkkkkkkkkkkkkkkkkkkkkkkkkkkk......",
+    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk.....",
+    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk.....",
+    ".kkkkkkkkkkkkkkkkkkkkkkkkkkkk......",
+    "...kkkkkkkkkkkkkkkkkkkkkkkkk.......",
+  ];
+  const ASHTRAY_PAL = { k: "#1a0610", w: "#f6efee", o: "#c9833a", e: "#ff2b45", g: "#9a9094" };
+
+  const PUFF = [".ss.", "ssss", "ssss", ".ss."];
+  const PUFF_BIG = ["..sss..", ".sssss.", "sssssss", "sssssss", ".sssss.", "..sss.."];
+  const RING = ["..rrrr..", ".r....r.", "r......r", ".r....r.", "..rrrr.."];
+
+  function spawnPuff(layer, x, y, opts = {}) {
+    const n = el("div", "puff");
+    const art = el("div", "pix");
+    const map = opts.ring ? RING : opts.big ? PUFF_BIG : PUFF;
+    const px = opts.px || 3;
+    pixelArt(art, map, { s: "rgba(255,255,255,0.75)", r: "rgba(255,255,255,0.95)" }, px);
+    art.style.position = "absolute";
+    art.style.left = -(map[0].length * px) / 2 + "px";
+    art.style.top = -(map.length * px) / 2 + "px";
+    n.appendChild(art);
+    n.style.left = x + rand(-3, 3) + "px";
+    n.style.top = y + "px";
+    const spread = opts.spread || 30;
+    n.style.setProperty("--dx", rand(-spread, spread) + "px");
+    n.style.setProperty("--dy", -rand(opts.rise * 0.7, opts.rise) + "px");
+    n.style.setProperty("--t", (opts.t || rand(2.2, 3.2)) + "s");
+    n.style.setProperty("--sc", opts.ring ? 2.6 : rand(1.6, 2.6));
+    n.addEventListener("animationend", () => n.remove());
+    layer.appendChild(n);
+  }
+
+  // ---------- Cigarette ----------
   const cigArea = $("cig-area");
   const cig = $("cig");
   const rod = $("rod");
@@ -182,42 +264,33 @@
       const major = mm % 10 === 0;
       const t = el("div", "tick" + (major ? "" : " minor") + (mm === ROD_MM ? " tick-end" : ""));
       t.style.top = (mm / ROD_MM) * 100 + "%";
-      if (major) {
-        const label = el("span", null, mm === ROD_MM ? "60" : String(mm));
-        t.appendChild(label);
-        if (mm === ROD_MM) t.appendChild(el("span", "lbl-long", "FILTER"));
-      }
+      if (major) t.appendChild(el("span", null, String(mm)));
       g.appendChild(t);
     }
     g.appendChild(el("div", "marker"));
   }
 
   let shownMm = 0;
-  function setBurn(mm, animateCounter) {
-    const clamped = Math.min(mm, ROD_MM);
-    cigArea.style.setProperty("--burn", (clamped / ROD_MM).toFixed(4));
-    if (!animateCounter) {
-      shownMm = mm;
-      mmReadout.firstChild.nodeValue = String(mm);
-      return;
-    }
-    const from = shownMm, to = mm, t0 = performance.now(), dur = 1300;
+  function setBurn(mm, animate) {
+    const ratio = (Math.min(mm, ROD_MM) / ROD_MM).toFixed(4);
+    cigArea.style.setProperty("--burn", ratio);
+    $("smog").style.setProperty("--burn", ratio);
+    if (!animate) { shownMm = mm; mmReadout.firstChild.nodeValue = String(mm); return; }
+    const from = shownMm, t0 = performance.now();
+    shownMm = mm;
     const step = (now) => {
-      const k = Math.min(1, (now - t0) / dur);
-      const v = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
-      mmReadout.firstChild.nodeValue = String(v);
+      const k = Math.min(1, (now - t0) / 1200);
+      mmReadout.firstChild.nodeValue = String(Math.round(from + (mm - from) * k));
       if (k < 1) requestAnimationFrame(step);
     };
-    shownMm = mm;
     requestAnimationFrame(step);
     mmReadout.classList.remove("bump");
     void mmReadout.offsetWidth;
     mmReadout.classList.add("bump");
   }
-
   function setAsh(px) { cigArea.style.setProperty("--ash", px + "px"); }
   function dropAsh() {
-    if (parseFloat(getComputedStyle(cigArea).getPropertyValue("--ash")) <= 0) return;
+    if (!ash.offsetHeight) return;
     ash.classList.add("fall");
     setTimeout(() => {
       ash.style.transition = "none";
@@ -227,88 +300,123 @@
       ash.style.transition = "";
     }, 900);
   }
-
   function emberPoint() {
     const a = cigArea.getBoundingClientRect();
     const r = rod.getBoundingClientRect();
-    return { x: r.left - a.left + r.width / 2, y: r.top - a.top - 6 };
+    return { x: r.left - a.left + r.width / 2, y: r.top - a.top - 8 - ash.offsetHeight };
   }
-
-  function puff(opts = {}) {
+  function cigPuff(opts = {}) {
+    if (!cigArea.offsetParent) return;
     const p = emberPoint();
-    const n = el("div", opts.ring ? "ring" : "puff");
-    const rise = p.y + 40;
-    n.style.left = p.x + rand(-4, 4) + "px";
-    n.style.top = p.y + "px";
-    n.style.setProperty("--dx", rand(-(opts.spread || 30), opts.spread || 30) + "px");
-    n.style.setProperty("--dy", -rand(rise * 0.75, rise) + "px");
-    n.style.setProperty("--t", (opts.t || rand(2.2, 3.2)) + "s");
-    if (!opts.ring) n.style.setProperty("--s", (opts.size || rand(16, 30)) + "px");
-    n.addEventListener("animationend", () => n.remove());
-    smokeLayer.appendChild(n);
+    spawnPuff(smokeLayer, p.x, p.y, { rise: p.y + 30, ...opts });
   }
-
   function smokeBurst(bracketId) {
-    const plan = { 0: [1, 0], 1: [3, 0], 2: [7, 0], 3: [14, 0], 4: [8, 6] }[bracketId] || [2, 0];
+    const [puffs, rings] = { 0: [1, 0], 1: [3, 0], 2: [7, 0], 3: [14, 0], 4: [8, 6] }[bracketId] || [2, 0];
     const big = bracketId >= 3;
-    for (let i = 0; i < plan[0]; i++) {
-      setTimeout(() => puff({ size: big ? rand(36, 70) : rand(20, 38), spread: big ? 60 : 35 }), i * 90);
-    }
-    for (let i = 0; i < plan[1]; i++) {
-      setTimeout(() => puff({ ring: true, spread: 26, t: rand(2.8, 3.6) }), 300 + i * 380);
-    }
+    for (let i = 0; i < puffs; i++) setTimeout(() => cigPuff({ big, spread: big ? 60 : 34, px: big ? 4 : 3 }), i * 90);
+    for (let i = 0; i < rings; i++) setTimeout(() => cigPuff({ ring: true, spread: 20, t: rand(2.8, 3.6) }), 300 + i * 380);
   }
 
   let idleTimer = null;
   function startIdleSmoke() {
-    stopIdleSmoke();
+    clearInterval(idleTimer);
     idleTimer = setInterval(() => {
-      if (cig.classList.contains("lit") && !cig.classList.contains("out")) {
-        puff({ size: rand(10, 18), spread: 22, t: rand(3, 4) });
-      }
+      if (cig.classList.contains("lit") && !cig.classList.contains("out")) cigPuff({ spread: 18, t: rand(3, 4), px: 2 });
     }, 650);
   }
-  function stopIdleSmoke() { clearInterval(idleTimer); idleTimer = null; }
 
-  function resetCig() {
-    cig.classList.remove("lit", "out", "done");
-    setAsh(0);
-    setBurn(0, false);
-    smokeLayer.innerHTML = "";
+  // Ashtray on the start-screen horizon, with its own little smoke trail
+  function drawStartScene() {
+    pixelArt($("ashtray"), ASHTRAY, ASHTRAY_PAL, 6);
+    ["cloud-1", "cloud-2", "cloud-3"].forEach((id, i) => pixelArt($(id), CLOUD, CLOUD_PAL, [9, 7, 5][i]));
+    const layer = $("ashtray-smoke");
+    setInterval(() => {
+      if ($("screen-start").hidden) return;
+      spawnPuff(layer, 10 * 6 + 3, 6, { rise: 150, spread: 26, px: 3, t: rand(3, 4.2) });
+    }, 700);
   }
 
-  // ---------- Screens ----------
-  const screens = ["start", "question", "reveal", "end"];
-  function show(name) {
-    screens.forEach((s) => ($(`screen-${s}`).hidden = s !== name));
-  }
-
-  // ---------- Game state ----------
+  // ---------- State ----------
+  // store.day = { pack, results: [{ qid, ans, how, typed }], qStart, done }
+  let store = load();
   let game = null;
   let timer = null;
-  let revealShownAt = 0;
+  let resultShownAt = 0;
 
-  function newGame(mode, questions) {
-    game = {
-      mode,
-      dateKey: todayKey(),
+  function today() {
+    const pack = packNumber();
+    if (!store.day || store.day.pack !== pack) {
+      store.day = { pack, results: [], qStart: null, done: false };
+      save(store);
+    }
+    return store.day;
+  }
+
+  function hydrate(day) {
+    const questions = packFor(day.pack);
+    const results = day.results.map((r) => {
+      const q = questions.find((x) => x.id === r.qid) || BANK.find((x) => x.id === r.qid);
+      const answer = r.ans ? q.answers.find((a) => a.name === r.ans) || null : null;
+      const bracket = answer ? answer.bracket : BRACKETS[0];
+      return { q, answer, bracket, how: r.how, typed: r.typed, mm: bracket.mm };
+    });
+    return {
+      pack: day.pack,
       questions,
-      idx: 0,
-      results: [],
-      total: 0,
+      results,
+      idx: results.length,
+      total: results.reduce((s, r) => s + r.mm, 0),
       locked: false,
+      wrong: [],
     };
-    resetCig();
-    startIdleSmoke();
-    renderQuestion();
   }
 
-  function startDaily() {
-    const rng = mulberry32(hashStr("cigillion:" + todayKey()));
-    newGame("daily", pickPack(rng));
+  // ---------- Views ----------
+  function showStart() {
+    document.body.classList.remove("playing");
+    $("screen-start").hidden = false;
+    $("screen-game").hidden = true;
+    renderStart();
+    window.scrollTo(0, 0);
   }
-  function startUnlimited() {
-    newGame("unlimited", pickPack(Math.random));
+  function showGame(view) {
+    document.body.classList.add("playing");
+    $("screen-start").hidden = true;
+    $("screen-game").hidden = false;
+    ["question", "result", "end"].forEach((v) => ($("view-" + v).hidden = v !== view));
+    $("answers").hidden = view !== "end";
+  }
+
+  function renderStart() {
+    const day = today();
+    const label = `PACK #${day.pack}`;
+    $("start-tab").textContent = `${label} · ${prettyDate()}`;
+    $("start-pack").textContent = label;
+    const note = $("done-note");
+    const btn = $("btn-start");
+    if (day.done) {
+      const g = hydrate(day);
+      btn.innerHTML = "&#9660;&nbsp; YOUR RESULTS &nbsp;&#9660;";
+      note.hidden = false;
+      note.textContent = `You smoked ${g.total}mm today. Next pack in ${untilMidnight()}.`;
+    } else if (day.results.length) {
+      btn.innerHTML = "&#9660;&nbsp; KEEP SMOKING &nbsp;&#9660;";
+      note.hidden = false;
+      note.textContent = `${day.results.length}/${ROUND_SIZE} drags taken.`;
+    } else {
+      btn.innerHTML = "&#9660;&nbsp; LIGHT UP &nbsp;&#9660;";
+      note.hidden = true;
+    }
+  }
+
+  function legendInto(ul) {
+    ul.innerHTML = "";
+    LEGEND.forEach(([b, desc]) => {
+      const li = el("li");
+      li.appendChild(el("b", "br-" + b.id, b.name));
+      li.appendChild(el("span", null, `${desc} · +${b.mm}mm`));
+      ul.appendChild(li);
+    });
   }
 
   function renderPips(container) {
@@ -316,10 +424,25 @@
     for (let i = 0; i < ROUND_SIZE; i++) {
       const r = game.results[i];
       const p = el("div", "pip");
-      if (r) { p.classList.add("r-" + r.bracket.id); if (r.bracket.id === 0) p.textContent = "×"; }
+      if (r) p.classList.add("r-" + r.bracket.id);
       else if (i === game.idx) p.classList.add("current");
       container.appendChild(p);
     }
+  }
+
+  // ---------- Flow ----------
+  function begin() {
+    const day = today();
+    game = hydrate(day);
+    $("game-pack").textContent = `PACK #${day.pack}`;
+    cig.classList.remove("out", "done");
+    smokeLayer.innerHTML = "";
+    setAsh(0);
+    setBurn(game.total, false);
+    if (day.done) return endGame(false);
+    cig.classList.add("lit");
+    startIdleSmoke();
+    renderQuestion();
   }
 
   function renderQuestion() {
@@ -327,33 +450,29 @@
     game.locked = false;
     game.wrong = [];
     renderPips($("pips"));
-    $("q-count").textContent = `${game.idx + 1} / ${ROUND_SIZE}`;
-    $("q-cat").textContent = q.cat;
+    $("q-count").textContent = `${game.idx + 1}/${ROUND_SIZE}`;
+    $("q-cat").textContent = q.cat.toUpperCase();
     $("q-prompt").textContent = q.prompt;
     $("q-note").hidden = !q.note;
     $("q-note").textContent = q.note || "";
     $("feedback").textContent = "";
     $("wrong-list").innerHTML = "";
-    const input = $("answer-input");
-    input.value = "";
-    show("question");
-    setTimeout(() => input.focus(), 30);
-
+    $("answer-input").value = "";
+    showGame("question");
+    setTimeout(() => $("answer-input").focus(), 30);
     dropAsh();
-    if (!cig.classList.contains("lit")) {
-      cig.classList.add("lit");
-      setTimeout(() => smokeBurst(1), 200);
-    }
-    startTimer();
+
+    // The clock keeps running across reloads, so refreshing can't buy time.
+    const day = today();
+    if (!day.qStart) { day.qStart = Date.now(); save(store); }
+    startTimer(day.qStart);
   }
 
-  function startTimer() {
+  function startTimer(startedAt) {
     clearInterval(timer);
-    const t0 = performance.now();
-    const fill = $("timer-fill"), num = $("timer-num"), bar = fill.parentElement;
-    bar.classList.remove("low");
+    const fill = $("timer-fill"), num = $("timer-num"), bar = $("timer");
     const tick = () => {
-      const left = Math.max(0, QUESTION_TIME - (performance.now() - t0) / 1000);
+      const left = Math.max(0, QUESTION_TIME - (Date.now() - startedAt) / 1000);
       fill.style.width = (left / QUESTION_TIME) * 100 + "%";
       num.textContent = Math.ceil(left);
       bar.classList.toggle("low", left <= 6);
@@ -367,15 +486,14 @@
     if (game.locked) return;
     const guess = text.trim();
     if (!guess) return;
-    const q = game.questions[game.idx];
-    const hit = matchAnswer(q, guess);
+    const hit = matchAnswer(game.questions[game.idx], guess);
     if (hit) return finishQuestion(hit, "hit", guess);
 
     const form = $("answer-form");
     form.classList.remove("shake");
     void form.offsetWidth;
     form.classList.add("shake");
-    $("feedback").textContent = "Not in our pack. Try another.";
+    $("feedback").textContent = "> not in our pack. try again.";
     const key = compact(guess);
     if (!game.wrong.includes(key)) {
       game.wrong.push(key);
@@ -390,73 +508,41 @@
     clearInterval(timer);
     const q = game.questions[game.idx];
     const bracket = answer ? answer.bracket : BRACKETS[0];
-    const result = { q, answer, bracket, how, typed, mm: bracket.mm };
-    game.results.push(result);
-    game.total += bracket.mm;
+    const r = { q, answer, bracket, how, typed: typed || "", mm: bracket.mm };
+    game.results.push(r);
+    game.total += r.mm;
 
-    renderReveal(result);
+    const day = today();
+    day.results.push({ qid: q.id, ans: answer ? answer.name : null, how, typed: r.typed });
+    day.qStart = null;
+    if (day.results.length >= ROUND_SIZE) day.done = true;
+    save(store);
+
     smokeBurst(bracket.id);
     setBurn(game.total, true);
-    if (bracket.mm > 0) setAsh(Math.min(30, 6 + bracket.mm * 1.6));
+    if (r.mm) setAsh(Math.min(32, 8 + r.mm * 2));
     if (game.total >= ROD_MM) cig.classList.add("done");
+    renderResult(r);
   }
 
-  function renderReveal(r) {
-    const q = r.q;
-    renderPips($("pips-reveal"));
-    $("q-count-reveal").textContent = `${game.idx + 1} / ${ROUND_SIZE}`;
-    $("r-cat").textContent = q.cat;
-    $("r-prompt").textContent = q.prompt;
-
-    const card = $("result-card");
-    card.className = "result-card r-" + r.bracket.id;
-    $("r-badge").textContent = `${r.bracket.emoji} ${r.bracket.name}`;
-    $("r-gain").textContent = r.mm ? `+${r.mm}mm smoked` : "+0mm";
-    if (r.answer) {
-      $("r-answer").textContent = `${r.answer.name}: ${r.answer.pct < 1 ? "under 1%" : "about " + fmtPct(r.answer.pct)} of players said this`;
-    } else {
-      $("r-answer").textContent = r.how === "skip" ? "You stubbed it out." : "Time's up. The ember went cold.";
-    }
-
-    // most common answers
-    const sorted = q.answers.slice().sort((a, b) => b.pct - a.pct);
-    const top = sorted.slice(0, 5);
-    if (r.answer && !top.includes(r.answer) && r.answer.bracket.id < 4) top.push(r.answer);
-    const max = sorted[0].pct;
-    const list = $("r-common");
-    list.innerHTML = "";
-    top.forEach((a) => {
-      const li = el("li", a === r.answer ? "mine" : "");
-      const bar = el("span", "bar");
-      li.appendChild(bar);
-      li.appendChild(el("span", null, a.name));
-      li.appendChild(el("span", "pct", fmtPct(a.pct)));
-      list.appendChild(li);
-      requestAnimationFrame(() => requestAnimationFrame(() => (bar.style.width = (a.pct / max) * 100 + "%")));
-    });
-
-    // rare answers
-    const rare = shuffle(q.answers.filter((a) => a.bracket.id === 4 && a !== r.answer), Math.random).slice(0, 6);
-    if (r.answer && r.answer.bracket.id === 4) rare.unshift(r.answer);
-    const rl = $("r-rare");
-    rl.innerHTML = "";
-    rare.forEach((a) => rl.appendChild(el("li", a === r.answer ? "mine" : "", a.name)));
-    rl.previousElementSibling.hidden = rare.length === 0;
-
-    $("btn-next").textContent = game.idx === ROUND_SIZE - 1 ? "See the damage" : "Next drag";
-    show("reveal");
-    revealShownAt = performance.now();
+  function renderResult(r) {
+    renderPips($("pips-result"));
+    $("q-count-result").textContent = `${game.idx + 1}/${ROUND_SIZE}`;
+    $("r-typed").textContent = r.typed ? `"${r.typed}"` : r.how === "skip" ? "(stubbed it out)" : "(nothing, time ran out)";
+    const badge = $("r-badge");
+    badge.className = "result-badge br-" + r.bracket.id;
+    badge.textContent = r.bracket.name;
+    $("r-gain").textContent = `+${r.mm}MM`;
+    $("btn-next").innerHTML = game.idx === ROUND_SIZE - 1 ? "&#9660;&nbsp; SEE THE DAMAGE &nbsp;&#9660;" : "&#9660;&nbsp; NEXT DRAG &nbsp;&#9660;";
+    showGame("result");
+    resultShownAt = performance.now();
     setTimeout(() => $("btn-next").focus(), 50);
   }
 
-  function nextQuestion() {
+  function next() {
     if (!game) return;
-    if (game.idx < ROUND_SIZE - 1) {
-      game.idx++;
-      renderQuestion();
-    } else {
-      endGame();
-    }
+    if (game.idx < ROUND_SIZE - 1) { game.idx++; renderQuestion(); }
+    else endGame(true);
   }
 
   function verdict(mm) {
@@ -467,106 +553,120 @@
     return "Barely lit";
   }
 
-  function endGame() {
-    stopIdleSmoke();
-    setTimeout(() => cig.classList.add("out"), 600);
+  function endGame(fresh) {
+    clearInterval(timer);
+    clearInterval(idleTimer);
+    game.idx = ROUND_SIZE;
+    cig.classList.add("lit");
+    setTimeout(() => cig.classList.add("out"), fresh ? 600 : 0);
+    if (game.total >= ROD_MM) cig.classList.add("done");
     dropAsh();
 
     const total = game.total;
-    $("end-mode").textContent = game.mode === "daily" ? `Daily pack · ${prettyDate()}` : "Unlimited pack";
+    $("end-pack").textContent = `PACK #${game.pack} · ${prettyDate()}`;
     $("end-verdict").textContent = verdict(total);
     $("end-mm").textContent = total;
-    $("end-mm-label").textContent = total > ROD_MM ? `mm smoked · ${total - ROD_MM}mm into the filter` : "mm smoked";
+    $("end-mm-label").textContent = total > ROD_MM ? `MM SMOKED · ${total - ROD_MM}MM INTO THE FILTER` : "MM SMOKED";
     const fill = $("end-bar-fill");
     fill.style.width = "0";
     requestAnimationFrame(() => requestAnimationFrame(() => (fill.style.width = (Math.min(total, ROD_MM) / ROD_MM) * 82 + "%")));
-
-    const recap = $("end-recap");
-    recap.innerHTML = "";
-    game.results.forEach((r) => {
-      const li = el("li");
-      li.appendChild(el("span", "pip r-" + r.bracket.id, r.bracket.id === 0 ? "×" : ""));
-      const mid = el("span");
-      mid.appendChild(el("div", "rq", r.q.prompt));
-      mid.appendChild(el("div", "ra", r.answer ? r.answer.name : r.how === "skip" ? "Stubbed out" : "Went out"));
-      li.appendChild(mid);
-      li.appendChild(el("span", "rmm", `+${r.mm}mm`));
-      recap.appendChild(li);
-    });
+    renderPips($("pips-end"));
     $("share-note").textContent = "";
+    renderReview();
 
-    // stats
-    const s = loadStore();
-    s.played = (s.played || 0) + 1;
-    s.filters = (s.filters || 0) + (total >= ROD_MM ? 1 : 0);
-    s.best = Math.max(s.best || 0, total);
-    s.totalMm = (s.totalMm || 0) + total;
-    s.smokeRings = (s.smokeRings || 0) + game.results.filter((r) => r.bracket.id === 4).length;
-    if (game.mode === "daily" && (!s.daily || s.daily.date !== game.dateKey)) {
-      s.daily = { date: game.dateKey, mm: total, emojis: game.results.map((r) => r.bracket.emoji).join("") };
+    if (fresh) {
+      const s = store.stats || {};
+      s.played = (s.played || 0) + 1;
+      s.filters = (s.filters || 0) + (total >= ROD_MM ? 1 : 0);
+      s.best = Math.max(s.best || 0, total);
+      s.smokeRings = (s.smokeRings || 0) + game.results.filter((r) => r.bracket.id === 4).length;
+      s.streak = s.lastPack === game.pack - 1 ? (s.streak || 0) + 1 : 1;
+      s.lastPack = game.pack;
+      store.stats = s;
+      save(store);
     }
-    saveStore(s);
+    showGame("end");
+    tickCountdowns();
+  }
 
-    show("end");
+  function renderReview() {
+    const list = $("review-list");
+    list.innerHTML = "";
+    game.results.forEach((r, i) => {
+      const q = r.q;
+      const card = el("article", "pix-box rv");
+      const head = el("div", "rv-head");
+      head.appendChild(el("span", null, `Q${i + 1} · ${q.cat.toUpperCase()}`));
+      head.appendChild(el("span", "br-" + r.bracket.id, `+${r.mm}MM`));
+      card.appendChild(head);
+      card.appendChild(el("p", "rv-prompt", q.prompt));
+
+      const you = el("div", "rv-you");
+      const said = r.answer ? `You: ${r.answer.name} (${fmtPct(r.answer.pct)})` : r.how === "skip" ? "You stubbed it out" : "You ran out of time";
+      you.appendChild(el("span", "t", said));
+      you.appendChild(el("span", "b br-" + r.bracket.id, r.bracket.name));
+      card.appendChild(you);
+
+      const sorted = q.answers.slice().sort((a, b) => b.pct - a.pct);
+      const top = sorted.slice(0, 6);
+      if (r.answer && !top.includes(r.answer) && r.answer.bracket.id < 4) top.push(r.answer);
+      card.appendChild(el("h3", null, "MOST COMMON"));
+      const board = el("ol", "board");
+      top.forEach((a) => {
+        const li = el("li", a === r.answer ? "mine" : "");
+        const bar = el("i");
+        bar.style.width = (a.pct / sorted[0].pct) * 100 + "%";
+        li.appendChild(bar);
+        li.appendChild(el("span", null, a.name));
+        li.appendChild(el("span", "pct", fmtPct(a.pct)));
+        board.appendChild(li);
+      });
+      card.appendChild(board);
+
+      const rare = q.answers.filter((a) => a.bracket.id === 4);
+      if (rare.length) {
+        card.appendChild(el("h3", null, "SMOKE RINGS (RARE ANSWERS)"));
+        const chips = el("ul", "chips");
+        rare.forEach((a) => chips.appendChild(el("li", a === r.answer ? "mine" : "", a.name)));
+        card.appendChild(chips);
+      }
+      list.appendChild(card);
+    });
   }
 
   function shareText() {
-    const head = game.mode === "daily" ? `CIGILLION · ${prettyDate()}` : "CIGILLION · Unlimited";
-    const line = `🚬 ${game.total}/${ROD_MM}mm · ${verdict(game.total)}`;
     const grid = game.results.map((r) => r.bracket.emoji).join("");
     const url = /^https?:/.test(location.href) ? "\n" + location.href.split("#")[0] : "";
-    return `${head}\n${line}\n${grid}${url}`;
+    return `CIGILLION #${game.pack} 🚬\n${game.total}/${ROD_MM}mm · ${verdict(game.total)}\n${grid}${url}`;
   }
-
   async function share() {
     const text = shareText();
     const note = $("share-note");
     try {
       await navigator.clipboard.writeText(text);
-      note.textContent = "Copied. Go pass it round.";
+      note.textContent = "> copied. pass it round.";
     } catch {
       const ta = el("textarea");
       ta.value = text;
       document.body.appendChild(ta);
       ta.select();
-      try { document.execCommand("copy"); note.textContent = "Copied. Go pass it round."; }
-      catch { note.textContent = text; }
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch { /* ignore */ }
       ta.remove();
-    }
-  }
-
-  function goHome() {
-    clearInterval(timer);
-    stopIdleSmoke();
-    game = null;
-    resetCig();
-    renderStart();
-    show("start");
-  }
-
-  function renderStart() {
-    $("start-date").textContent = `Daily pack · ${prettyDate()}`;
-    const s = loadStore();
-    const note = $("daily-done-note");
-    if (s.daily && s.daily.date === todayKey()) {
-      note.hidden = false;
-      note.textContent = `You smoked ${s.daily.mm}mm on today's pack ${s.daily.emojis}. You can play it again, but your first go is the one that counts.`;
-    } else {
-      note.hidden = true;
+      note.textContent = ok ? "> copied. pass it round." : text;
     }
   }
 
   function renderStats() {
-    const s = loadStore();
+    const s = store.stats || {};
     const grid = $("stats-grid");
     grid.innerHTML = "";
-    const items = [
-      [s.played || 0, "Packs smoked"],
-      [s.filters || 0, "To the filter"],
-      [(s.best || 0) + "mm", "Best burn"],
-      [s.smokeRings || 0, "Smoke rings"],
-    ];
-    items.forEach(([v, label]) => {
+    [
+      [s.played || 0, "PACKS SMOKED"],
+      [s.streak || 0, "DAY STREAK"],
+      [(s.best || 0) + "MM", "BEST BURN"],
+      [s.filters || 0, "TO THE FILTER"],
+    ].forEach(([v, label]) => {
       const d = el("div", "stat");
       d.appendChild(el("b", null, String(v)));
       d.appendChild(el("span", null, label));
@@ -574,45 +674,52 @@
     });
   }
 
-  // ---------- Wire up ----------
-  $("btn-daily").addEventListener("click", startDaily);
-  $("btn-unlimited").addEventListener("click", startUnlimited);
-  $("answer-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    submitGuess($("answer-input").value);
-  });
-  $("btn-skip").addEventListener("click", () => finishQuestion(null, "skip"));
-  $("btn-next").addEventListener("click", nextQuestion);
-  $("btn-share").addEventListener("click", share);
-  $("btn-replay").addEventListener("click", () => newGame(game.mode, game.questions));
-  $("btn-new").addEventListener("click", startUnlimited);
-  $("home-link").addEventListener("click", goHome);
-  $("btn-help").addEventListener("click", () => $("modal-help").showModal());
-  $("btn-stats").addEventListener("click", () => { renderStats(); $("modal-stats").showModal(); });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !$("screen-reveal").hidden && performance.now() - revealShownAt > 350
-        && document.activeElement !== $("btn-next")) {
-      nextQuestion();
-    }
-  });
-
-  buildGauge();
-  resetCig();
-  renderStart();
-  show("start");
-
-  // First visit: show the rules
-  const s = loadStore();
-  if (!s.seenHelp) {
-    s.seenHelp = true;
-    saveStore(s);
-    setTimeout(() => $("modal-help").showModal(), 400);
+  function tickCountdowns() {
+    const t = `NEXT PACK IN ${untilMidnight()}`;
+    $("start-countdown").textContent = t;
+    $("end-countdown").textContent = t;
+    // a new day started while the page was open
+    if (store.day && store.day.pack !== packNumber() && !$("screen-start").hidden) renderStart();
   }
 
-  // Exposed for quick console testing
-  window.cigillion = { matchAnswer: (qid, text) => {
-    const q = BANK.find((x) => x.id === qid);
-    const a = q && matchAnswer(q, text);
-    return a ? `${a.name} (${a.pct}%, ${a.bracket.name})` : null;
-  }, bank: BANK };
+  function goHome() {
+    clearInterval(timer);
+    clearInterval(idleTimer);
+    game = null;
+    showStart();
+  }
+
+  // ---------- Wire up ----------
+  $("btn-start").addEventListener("click", begin);
+  $("answer-form").addEventListener("submit", (e) => { e.preventDefault(); submitGuess($("answer-input").value); });
+  $("btn-skip").addEventListener("click", () => finishQuestion(null, "skip"));
+  $("btn-next").addEventListener("click", next);
+  $("btn-share").addEventListener("click", share);
+  $("home-link").addEventListener("click", goHome);
+  $("btn-menu").addEventListener("click", () => { renderStats(); $("modal-menu").showModal(); });
+  $("jump-answers").addEventListener("click", (e) => { e.preventDefault(); $("answers").scrollIntoView({ behavior: "smooth" }); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !$("view-result").hidden && !$("screen-game").hidden
+        && performance.now() - resultShownAt > 350 && document.activeElement !== $("btn-next")) next();
+  });
+
+  legendInto($("legend-start"));
+  legendInto($("legend-menu"));
+  buildGauge();
+  drawStartScene();
+  showStart();
+  tickCountdowns();
+  setInterval(tickCountdowns, 1000);
+
+  // For quick checks in the console
+  window.cigillion = {
+    bank: BANK,
+    packFor,
+    packNumber,
+    match: (qid, text) => {
+      const q = BANK.find((x) => x.id === qid);
+      const a = q && matchAnswer(q, text);
+      return a ? `${a.name} (${a.pct}%, ${a.bracket.name})` : null;
+    },
+  };
 })();

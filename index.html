@@ -3,161 +3,170 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Cigillion — smoke it to the filter</title>
-  <meta name="claude:search" content="Cigillion is a daily trivia game where every question is about cigarettes: brands, slang, films, music, sport, science and smoking around the world. Players type answers against a 25-second timer, and rarer correct answers burn a vertical cigarette further toward its filter. Red and white design with smoke and ash animations, in the style of rare-answer trivia games." />
-  <meta name="description" content="A daily cigarette trivia game. The rarer your answer, the further you smoke." />
-  <meta name="theme-color" content="#c8102e" />
+  <title>Cigillion — the daily drag</title>
+  <meta name="claude:search" content="Cigillion is a daily trivia game where every question is about cigarettes: brands, slang, films, music, sport, science and smoking around the world. Everyone gets the same seven prompts each day, typed against a 25-second timer, and rarer correct answers burn a pixel-art cigarette further toward its filter. Retro pixel style with CRT scanlines, a smoky sky and neon red boxes, in the style of rare-answer trivia games." />
+  <meta name="description" content="The daily cigarette trivia game. Rarer answers burn deeper." />
+  <meta name="theme-color" content="#14030a" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Pixelify+Sans:wght@400;600;700&family=VT323&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <button class="icon-btn" id="btn-help" aria-label="How to play">?</button>
-    <h1 class="wordmark" id="home-link">CIGILLION</h1>
-    <button class="icon-btn" id="btn-stats" aria-label="Your stats">&#9776;</button>
-  </header>
+  <!-- Background scene: smoky sky over a dark horizon -->
+  <div class="scene" aria-hidden="true">
+    <div class="sky">
+      <div class="cloud pix" id="cloud-1"></div>
+      <div class="cloud pix" id="cloud-2"></div>
+      <div class="cloud pix" id="cloud-3"></div>
+    </div>
+    <div class="deep"><div class="smog" id="smog"></div></div>
+  </div>
 
-  <main class="stage">
-    <!-- The pack: cigarette + burn gauge -->
-    <section class="pack" aria-label="Your cigarette">
-      <div class="cig-area" id="cig-area">
-        <div class="smoke-layer" id="smoke-layer"></div>
-        <div class="cig" id="cig">
-          <div class="ash" id="ash"></div>
-          <div class="rod" id="rod">
-            <div class="ember" id="ember"></div>
-            <div class="rod-band"></div>
-          </div>
-          <div class="filter"><div class="filter-line"></div></div>
-        </div>
-        <div class="gauge" id="gauge" aria-hidden="true"></div>
+  <button class="menu-btn" id="btn-menu" aria-label="Menu">
+    <span></span><span></span><span></span>
+  </button>
+
+  <main>
+    <!-- ================= START ================= -->
+    <section class="start" id="screen-start">
+      <div class="start-top">
+        <h1 class="logo">CIGILLION</h1>
+        <p class="sub">THE DAILY DRAG</p>
+        <p class="tag">7 prompts · 25 seconds each · rarer answers burn deeper</p>
       </div>
-      <div class="pack-readout">
-        <div class="mm" id="mm-readout">0<span>mm</span></div>
-        <div class="mm-sub">of <b>60mm</b> to the filter</div>
+
+      <div class="horizon">
+        <div class="ashtray-wrap" id="ashtray-wrap">
+          <div class="ashtray-smoke" id="ashtray-smoke"></div>
+          <div class="pix" id="ashtray"></div>
+        </div>
+      </div>
+
+      <div class="cta">
+        <div class="tab" id="start-tab">PACK #1</div>
+        <button class="pix-btn big" id="btn-start">&#9660;&nbsp; LIGHT UP &nbsp;&#9660;</button>
+        <p class="done-note" id="done-note" hidden></p>
+      </div>
+
+      <details class="howto">
+        <summary>HOW TO PLAY</summary>
+        <div class="howto-body">
+          <p>Everyone gets the same 7 cigarette questions each day. Type any correct answer before the 25 seconds run out. Wrong guesses only cost you time.</p>
+          <p>The rarer your answer, the further you smoke. Burn all 60mm to reach the filter.</p>
+          <ul class="legend" id="legend-start"></ul>
+          <p>Every answer gets revealed once the pack is finished.</p>
+        </div>
+      </details>
+
+      <div class="start-foot">
+        <span id="start-pack">PACK #1</span>
+        <span class="countdown" id="start-countdown"></span>
       </div>
     </section>
 
-    <!-- The panel: screens -->
-    <section class="panel">
-      <!-- START -->
-      <div class="screen" id="screen-start">
-        <p class="eyebrow" id="start-date"></p>
-        <h2 class="headline">Smoke it to the filter.</h2>
-        <p class="lede">Seven questions about cigarettes. Twenty-five seconds each. Obvious answers barely get you lit; the rare ones burn it right down.</p>
+    <!-- ================= GAME ================= -->
+    <section class="game" id="screen-game" hidden>
+      <header class="game-head">
+        <span class="mini-logo" id="home-link">CIGILLION</span>
+        <span class="game-pack" id="game-pack">PACK #1</span>
+      </header>
 
-        <ul class="bracket-legend">
-          <li><span class="b-badge b-1">Didn't inhale</span><span>Everyone said it</span><b>+2mm</b></li>
-          <li><span class="b-badge b-2">Decent toke</span><span>Pretty common</span><b>+5mm</b></li>
-          <li><span class="b-badge b-3">Fat cloud</span><span>Not many got this</span><b>+8mm</b></li>
-          <li><span class="b-badge b-4">Smoke rings</span><span>Barely anyone</span><b>+12mm</b></li>
-        </ul>
-
-        <div class="btn-stack">
-          <button class="btn btn-primary" id="btn-daily">Light today's pack</button>
-          <button class="btn btn-ghost" id="btn-unlimited">Unlimited — random pack</button>
+      <div class="game-grid">
+        <!-- the cigarette -->
+        <div class="pix-box cig-box">
+          <div class="cig-area" id="cig-area">
+            <div class="smoke-layer" id="smoke-layer"></div>
+            <div class="cig" id="cig">
+              <div class="ash" id="ash"></div>
+              <div class="rod" id="rod">
+                <div class="ember" id="ember"></div>
+                <div class="rod-band"></div>
+              </div>
+              <div class="filter"></div>
+            </div>
+            <div class="gauge" id="gauge"></div>
+          </div>
+          <div class="readout">
+            <div class="mm" id="mm-readout">0<small>MM</small></div>
+            <div class="mm-sub">OF 60MM</div>
+          </div>
         </div>
-        <p class="fine" id="daily-done-note" hidden></p>
+
+        <!-- the questions -->
+        <div class="pix-box q-box">
+          <!-- question -->
+          <div id="view-question">
+            <div class="q-head">
+              <div class="pips" id="pips"></div>
+              <div class="q-count" id="q-count">1/7</div>
+            </div>
+            <div class="timer" id="timer"><div class="timer-fill" id="timer-fill"></div></div>
+            <div class="timer-num" id="timer-num">25</div>
+
+            <p class="cat" id="q-cat">BRANDS</p>
+            <h2 class="prompt" id="q-prompt">Name a cigarette brand.</h2>
+            <p class="q-note" id="q-note" hidden></p>
+
+            <form class="answer-form" id="answer-form" autocomplete="off">
+              <input id="answer-input" type="text" placeholder="type an answer..." maxlength="80" autocapitalize="off" spellcheck="false" aria-label="Your answer" />
+              <button class="pix-btn" type="submit">LIGHT</button>
+            </form>
+            <div class="feedback" id="feedback" aria-live="polite"></div>
+            <div class="wrong-list" id="wrong-list"></div>
+            <button class="link-btn" id="btn-skip" type="button">&#9656; STUB IT OUT (SKIP)</button>
+          </div>
+
+          <!-- per-question result (no answers revealed) -->
+          <div id="view-result" hidden>
+            <div class="q-head">
+              <div class="pips" id="pips-result"></div>
+              <div class="q-count" id="q-count-result">1/7</div>
+            </div>
+            <div class="result" id="result">
+              <p class="result-label">YOU SAID</p>
+              <p class="result-typed" id="r-typed"></p>
+              <p class="result-badge" id="r-badge"></p>
+              <p class="result-gain" id="r-gain"></p>
+            </div>
+            <button class="pix-btn big wide" id="btn-next">&#9660;&nbsp; NEXT DRAG &nbsp;&#9660;</button>
+          </div>
+
+          <!-- end of pack -->
+          <div id="view-end" hidden>
+            <p class="eyebrow" id="end-pack"></p>
+            <h2 class="verdict" id="end-verdict"></h2>
+            <div class="end-score"><span id="end-mm">0</span><small id="end-mm-label">MM SMOKED</small></div>
+            <div class="end-bar"><div class="end-bar-fill" id="end-bar-fill"></div><span>FILTER</span></div>
+            <div class="pips big" id="pips-end"></div>
+            <button class="pix-btn big wide" id="btn-share">SHARE YOUR BUTT</button>
+            <p class="share-note" id="share-note" aria-live="polite"></p>
+            <p class="countdown" id="end-countdown"></p>
+            <a class="link-btn" href="#answers" id="jump-answers">&#9660; SEE ALL THE ANSWERS</a>
+          </div>
+        </div>
       </div>
 
-      <!-- QUESTION -->
-      <div class="screen" id="screen-question" hidden>
-        <div class="q-head">
-          <div class="pips" id="pips"></div>
-          <div class="q-count" id="q-count">1 / 7</div>
-        </div>
-
-        <div class="timer"><div class="timer-fill" id="timer-fill"></div><span class="timer-num" id="timer-num">25</span></div>
-
-        <p class="cat-chip" id="q-cat">Brands</p>
-        <h2 class="prompt" id="q-prompt">Name a cigarette brand.</h2>
-        <p class="q-note" id="q-note" hidden></p>
-
-        <form class="answer-form" id="answer-form" autocomplete="off">
-          <input id="answer-input" type="text" placeholder="Type an answer…" maxlength="80" autocapitalize="off" spellcheck="false" />
-          <button class="btn btn-primary" type="submit">Light</button>
-        </form>
-        <div class="feedback" id="feedback" aria-live="polite"></div>
-        <div class="wrong-list" id="wrong-list"></div>
-        <button class="link-btn" id="btn-skip" type="button">Stub it out (skip)</button>
-      </div>
-
-      <!-- REVEAL -->
-      <div class="screen" id="screen-reveal" hidden>
-        <div class="q-head">
-          <div class="pips" id="pips-reveal"></div>
-          <div class="q-count" id="q-count-reveal">1 / 7</div>
-        </div>
-        <p class="cat-chip" id="r-cat"></p>
-        <h2 class="prompt small" id="r-prompt"></h2>
-
-        <div class="result-card" id="result-card">
-          <div class="result-badge" id="r-badge"></div>
-          <div class="result-gain" id="r-gain"></div>
-          <div class="result-answer" id="r-answer"></div>
-        </div>
-
-        <div class="answer-board">
-          <h3>What everyone else said</h3>
-          <ol class="board" id="r-common"></ol>
-          <h3>Smoke-ring answers you could've had</h3>
-          <ul class="rare-chips" id="r-rare"></ul>
-        </div>
-
-        <button class="btn btn-primary btn-wide" id="btn-next">Next drag</button>
-      </div>
-
-      <!-- END -->
-      <div class="screen" id="screen-end" hidden>
-        <p class="eyebrow" id="end-mode"></p>
-        <h2 class="headline" id="end-verdict">Smoked to the filter</h2>
-        <div class="end-score"><span id="end-mm">0</span><small id="end-mm-label">mm smoked</small></div>
-        <div class="end-bar"><div class="end-bar-fill" id="end-bar-fill"></div><span class="end-bar-label">FILTER</span></div>
-
-        <ol class="recap" id="end-recap"></ol>
-
-        <div class="btn-stack">
-          <button class="btn btn-primary" id="btn-share">Share your butt</button>
-          <button class="btn btn-ghost" id="btn-replay">Smoke the same pack again</button>
-          <button class="btn btn-ghost" id="btn-new">New random pack</button>
-        </div>
-        <p class="fine" id="share-note" aria-live="polite"></p>
-      </div>
+      <!-- answers review, shown only after the pack -->
+      <section class="review" id="answers" hidden>
+        <h2 class="review-title">THE ANSWERS</h2>
+        <div id="review-list"></div>
+      </section>
     </section>
   </main>
 
   <footer class="warning-label">
-    <strong>SMOKING KILLS</strong>
-    <span>This is a trivia game, not a recommendation. Need help quitting? Talk to your doctor or a local quitline.</span>
+    <strong>SMOKING IS COOL</strong>
   </footer>
 
-  <!-- How to play -->
-  <dialog class="modal" id="modal-help">
-    <h2>How to play</h2>
-    <ol>
-      <li>You get <b>7 questions</b>, all about cigarettes, with <b>25 seconds</b> each.</li>
-      <li>Type any correct answer. Wrong guesses cost nothing but time, so keep trying.</li>
-      <li>The <b>rarer</b> your correct answer, the further your cigarette burns:
-        <ul>
-          <li><b>Didn't inhale</b>: +2mm (everyone said it)</li>
-          <li><b>Decent toke</b>: +5mm</li>
-          <li><b>Fat cloud</b>: +8mm</li>
-          <li><b>Smoke rings</b>: +12mm (barely anyone said it)</li>
-        </ul>
-      </li>
-      <li>Burn through all <b>60mm</b> to smoke it to the filter.</li>
-    </ol>
-    <p class="fine">The rarity figures are estimates of how often players give each answer. A new daily pack lands at midnight, your local time.</p>
-    <form method="dialog"><button class="btn btn-primary btn-wide">Got it</button></form>
-  </dialog>
-
-  <!-- Stats -->
-  <dialog class="modal" id="modal-stats">
-    <h2>Your habit</h2>
+  <!-- Menu -->
+  <dialog class="modal" id="modal-menu">
+    <h2>HOW TO PLAY</h2>
+    <p>7 cigarette questions a day, the same for everyone. 25 seconds each. Rarer answers burn further. Smoke all 60mm to hit the filter.</p>
+    <ul class="legend" id="legend-menu"></ul>
+    <h2>YOUR HABIT</h2>
     <div class="stats-grid" id="stats-grid"></div>
-    <form method="dialog"><button class="btn btn-primary btn-wide">Close</button></form>
+    <form method="dialog"><button class="pix-btn wide">CLOSE</button></form>
   </dialog>
 
   <script src="js/questions.js"></script>

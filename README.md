@@ -11,7 +11,11 @@ The rarer your correct answer, the further your cigarette burns. Smoke all 60mm 
 | Fat cloud | 1.5–5% | +8mm |
 | Smoke rings | under 1.5% | +12mm |
 
-Each pack has 7 questions with 25 seconds each. Wrong guesses cost only time. The daily pack is the same for everyone on a given date; Unlimited deals a random pack.
+There's one pack a day, the same for everyone: 7 questions with 25 seconds each. Wrong guesses cost only time. You get one go per pack, and a reload doesn't reset the clock. Answers are kept hidden until you finish the pack, then all of them are shown.
+
+## How daily packs are chosen
+
+Pack #1 was 21 Dec 2026 (set by `LAUNCH` in `js/game.js`). The bank is dealt into packs of 7, spreading the categories so a pack rarely repeats one. With 47 questions you get 6 days of fresh packs before the deck is reshuffled. Adding or removing questions changes how packs are dealt, so ship bank changes just after midnight to keep a given day's pack the same for everyone.
 
 ## Running it
 
@@ -25,9 +29,9 @@ Then visit http://localhost:8000.
 
 ## Project layout
 
-- `index.html`: page structure and the four screens (start, question, reveal, end)
-- `css/style.css`: the red and white theme, the cigarette, smoke and ash animations
-- `js/game.js`: game loop, answer matching, daily seeding, scoring, sharing, stats (saved in localStorage)
+- `index.html`: page structure: start screen, question/result/end views and the answer review
+- `css/style.css`: the retro pixel theme (red and white), the cigarette, smoke and ash animations
+- `js/game.js`: game loop, answer matching, daily pack dealing, scoring, sharing, resume and stats (saved in localStorage), pixel-art drawing
 - `js/questions.js`: the question bank
 
 ## Adding questions
