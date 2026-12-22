@@ -57,3 +57,4 @@ The percentage decides the bracket. Matching ignores case, punctuation, accents,
 
 - The rarity percentages are hand-estimated, not measured from real players. A small backend that logs answers would let them be computed from real data.
 - Facts were written from general knowledge and should be spot-checked before a public launch, especially the "Around the World" figures, which change over time.
+- The answer lists (about 2,250 answers across 47 questions) were widened by research passes. Most entries came from general knowledge, with only some checked against web sources. Obscure entries in the brand, cast-list and chemical questions are the likeliest to contain mistakes.

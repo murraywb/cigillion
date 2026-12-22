@@ -21,6 +21,8 @@
     { id: 3, name: "FAT CLOUD",     mm: 8,  emoji: "☁️" },
     { id: 4, name: "SMOKE RINGS",   mm: 12, emoji: "⭕" },
   ];
+  const RARE_SHOWN = 24; // rare answers listed per question in the end review
+
   function bracketFor(pct) {
     if (pct >= 15) return BRACKETS[1];
     if (pct >= 5) return BRACKETS[2];
@@ -623,11 +625,16 @@
       });
       card.appendChild(board);
 
-      const rare = q.answers.filter((a) => a.bracket.id === 4);
+      // Some questions have 100+ rare answers: show a sample (always
+      // including the player's own) and say how many more there are.
+      const rare = q.answers.filter((a) => a.bracket.id === 4).sort((a, b) => b.pct - a.pct);
       if (rare.length) {
         card.appendChild(el("h3", null, "SMOKE RINGS (RARE ANSWERS)"));
         const chips = el("ul", "chips");
-        rare.forEach((a) => chips.appendChild(el("li", a === r.answer ? "mine" : "", a.name)));
+        const shown = rare.slice(0, RARE_SHOWN);
+        if (rare.includes(r.answer) && !shown.includes(r.answer)) shown[shown.length - 1] = r.answer;
+        shown.forEach((a) => chips.appendChild(el("li", a === r.answer ? "mine" : "", a.name)));
+        if (rare.length > shown.length) chips.appendChild(el("li", "more", `+${rare.length - shown.length} more`));
         card.appendChild(chips);
       }
       list.appendChild(card);
