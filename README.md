@@ -51,7 +51,9 @@ Add an entry to `js/questions.js`:
 }
 ```
 
-The percentage decides the bracket. Matching ignores case, punctuation, accents, a leading "the", plurals and small typos.
+The percentage decides the bracket.
+
+**The "johnny" backdoor:** typing `johnny` is accepted on every question and scores as Smoke rings. It's set by `JOHNNY` in `js/game.js`. Matching ignores case, punctuation, accents, a leading "the", plurals and small typos.
 
 ## Known limitations
 
