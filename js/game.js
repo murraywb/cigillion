@@ -121,8 +121,10 @@
   }
 
   // ---------- Question bank ----------
-  const BANK = (window.CIG_QUESTIONS || []).map((q) => ({
+  const prepQuestion = (q) => ({
     ...q,
+    // Guesses that are always wrong, e.g. the example the prompt gives away.
+    exclude: (q.exclude || []).map(compact),
     answers: q.answers.map(([name, pct, aliases = [], kw = []]) => {
       const keys = new Set();
       [name, ...aliases].forEach((s) => {
@@ -131,12 +133,27 @@
       });
       return { name, pct, bracket: bracketFor(pct), keys: [...keys], kw: kw.map((set) => set.map(norm)) };
     }),
-  }));
+  });
+  const BANK = (window.CIG_QUESTIONS || []).map(prepQuestion);
+
+  // Special packs (js/specials.js) replace the normal deal for one pack
+  // number. They stay out of BANK so they never shift the everyday packs.
+  const SPECIALS = {};
+  Object.entries(window.CIG_SPECIALS || {}).forEach(([n, sp]) => {
+    SPECIALS[n] = { ...sp, questions: sp.questions.map(prepQuestion) };
+  });
+  const ALL_QUESTIONS = BANK.concat(...Object.values(SPECIALS).map((sp) => sp.questions));
+  const findQuestion = (id) => ALL_QUESTIONS.find((x) => x.id === id);
+  function packLabel(n) {
+    const sp = SPECIALS[n];
+    return sp ? `PACK #${n} · ${sp.title.toUpperCase()}` : `PACK #${n}`;
+  }
 
   function matchAnswer(q, input) {
     const c = compact(input);
     if (!c) return null;
     const cands = [c, singular(c)];
+    if (q.exclude.some((k) => cands.includes(k))) return null;
     for (const a of q.answers) if (a.keys.some((k) => cands.includes(k))) return a;
     const n = " " + norm(input) + " ";
     for (const a of q.answers) if (a.kw.some((set) => set.every((w) => n.includes(w)))) return a;
@@ -155,6 +172,7 @@
   // Deal the bank into packs of 7, spreading categories out. Every pack in a
   // cycle uses different questions; after a cycle the deck is reshuffled.
   function packFor(n) {
+    if (SPECIALS[n]) return SPECIALS[n].questions.slice(0, ROUND_SIZE);
     const perCycle = Math.max(1, Math.floor(BANK.length / ROUND_SIZE));
     const cycle = Math.floor((n - 1) / perCycle);
     const slot = (n - 1) % perCycle;
@@ -357,7 +375,7 @@
   function hydrate(day) {
     const questions = packFor(day.pack);
     const results = day.results.map((r) => {
-      const q = questions.find((x) => x.id === r.qid) || BANK.find((x) => x.id === r.qid);
+      const q = questions.find((x) => x.id === r.qid) || findQuestion(r.qid);
       const answer = r.ans ? q.answers.find((a) => a.name === r.ans) || null : null;
       const bracket = answer ? answer.bracket : BRACKETS[0];
       return { q, answer, bracket, how: r.how, typed: r.typed, mm: bracket.mm };
@@ -391,7 +409,7 @@
 
   function renderStart() {
     const day = today();
-    const label = `PACK #${day.pack}`;
+    const label = packLabel(day.pack);
     $("start-tab").textContent = `${label} · ${prettyDate()}`;
     $("start-pack").textContent = label;
     const note = $("done-note");
@@ -436,7 +454,7 @@
   function begin() {
     const day = today();
     game = hydrate(day);
-    $("game-pack").textContent = `PACK #${day.pack}`;
+    $("game-pack").textContent = packLabel(day.pack);
     cig.classList.remove("out", "done");
     smokeLayer.innerHTML = "";
     setAsh(0);
@@ -565,7 +583,7 @@
     dropAsh();
 
     const total = game.total;
-    $("end-pack").textContent = `PACK #${game.pack} · ${prettyDate()}`;
+    $("end-pack").textContent = `${packLabel(game.pack)} · ${prettyDate()}`;
     $("end-verdict").textContent = verdict(total);
     $("end-mm").textContent = total;
     $("end-mm-label").textContent = total > ROD_MM ? `MM SMOKED · ${total - ROD_MM}MM INTO THE FILTER` : "MM SMOKED";
@@ -644,7 +662,9 @@
   function shareText() {
     const grid = game.results.map((r) => r.bracket.emoji).join("");
     const url = /^https?:/.test(location.href) ? "\n" + location.href.split("#")[0] : "";
-    return `CIGILLION #${game.pack} 🚬\n${game.total}/${ROD_MM}mm · ${verdict(game.total)}\n${grid}${url}`;
+    const sp = SPECIALS[game.pack];
+    const tag = sp ? ` ${sp.emoji || ""} ${sp.title}`.replace(/  +/g, " ") : "";
+    return `CIGILLION #${game.pack} 🚬${tag}\n${game.total}/${ROD_MM}mm · ${verdict(game.total)}\n${grid}${url}`;
   }
   async function share() {
     const text = shareText();
@@ -721,10 +741,11 @@
   // For quick checks in the console
   window.cigillion = {
     bank: BANK,
+    specials: SPECIALS,
     packFor,
     packNumber,
     match: (qid, text) => {
-      const q = BANK.find((x) => x.id === qid);
+      const q = findQuestion(qid);
       const a = q && matchAnswer(q, text);
       return a ? `${a.name} (${a.pct}%, ${a.bracket.name})` : null;
     },
