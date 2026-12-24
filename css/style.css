@@ -510,6 +510,19 @@ main { position: relative; z-index: 1; flex: 1; }
   .menu-btn span { width: 18px; }
 }
 
+/* ---------- Christmas theme (special pack with theme: "xmas") ---------- */
+.snow { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.snow i {
+  position: absolute; top: -10px; display: block; background: #fff;
+  /* faint dark rim so flakes still show against the pale sky */
+  box-shadow: 0 0 0 1px rgba(122, 10, 26, 0.35);
+  animation: snowfall linear infinite;
+}
+@keyframes snowfall {
+  from { transform: translate(0, -10px); }
+  to   { transform: translate(var(--drift, 0), 105vh); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

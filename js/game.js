@@ -244,6 +244,22 @@
   ];
   const ASHTRAY_PAL = { k: "#1a0610", w: "#f6efee", o: "#c9833a", e: "#ff2b45", g: "#9a9094" };
 
+  // Santa hat for the start-screen cig (Christmas theme). Same 6px grid as
+  // the ashtray; it sits on the filter end of the cigarette.
+  const SANTA_HAT = [
+    "...rrrrr.......",
+    "..rrrrrrrr.....",
+    "..rrrrrrrrrd...",
+    ".rrrrrrr.rrrd..",
+    ".rrrrrrr...rd..",
+    ".rrrrrrrd..www.",
+    "rrrrrrrrd.wwwww",
+    "rrrrrrrrrdwwwwf",
+    "wwwwwwwwwww.ff.",
+    "fwwwwwwwwwf....",
+  ];
+  const SANTA_HAT_PAL = { r: "#d0122e", d: "#7a0a1a", w: "#ffffff", f: "#d9cfd1" };
+
   const PUFF = [".ss.", "ssss", "ssss", ".ss."];
   const PUFF_BIG = ["..sss..", ".sssss.", "sssssss", "sssssss", ".sssss.", "..sss.."];
   const RING = ["..rrrr..", ".r....r.", "r......r", ".r....r.", "..rrrr.."];
@@ -346,7 +362,32 @@
   }
 
   // Ashtray on the start-screen horizon, with its own little smoke trail
+  // Seasonal dressing for a special pack's theme (only "xmas" so far).
+  function applyTheme() {
+    const sp = SPECIALS[packNumber()];
+    const theme = sp && sp.theme;
+    if (!theme) return;
+    document.body.classList.add("theme-" + theme);
+    if (theme !== "xmas") return;
+    const hat = el("div", "pix xmas-hat");
+    hat.style.cssText = `position:absolute;left:${18 * 6}px;top:${-9 * 6}px`;
+    pixelArt(hat, SANTA_HAT, SANTA_HAT_PAL, 6);
+    $("ashtray-wrap").appendChild(hat);
+    const snow = el("div", "snow");
+    snow.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < 70; i++) {
+      const f = el("i");
+      const size = [3, 3, 4, 6][Math.floor(rand(0, 4))];
+      const t = rand(9, 18);
+      f.style.cssText = `left:${rand(0, 100)}%;width:${size}px;height:${size}px;` +
+        `--drift:${rand(-60, 60)}px;animation-duration:${t}s;animation-delay:${-rand(0, t)}s;opacity:${rand(0.55, 1)}`;
+      snow.appendChild(f);
+    }
+    document.body.appendChild(snow);
+  }
+
   function drawStartScene() {
+    applyTheme();
     pixelArt($("ashtray"), ASHTRAY, ASHTRAY_PAL, 6);
     ["cloud-1", "cloud-2", "cloud-3"].forEach((id, i) => pixelArt($(id), CLOUD, CLOUD_PAL, [9, 7, 5][i]));
     const layer = $("ashtray-smoke");

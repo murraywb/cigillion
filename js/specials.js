@@ -14,6 +14,7 @@ window.CIG_SPECIALS = {
   5: {
     title: "Xmas special",
     emoji: "🎄",
+    theme: "xmas", // Santa hat on the start-screen cig, plus snow (see game.js)
     questions: [
       {
         id: "xmas-stocking",
