@@ -169,10 +169,72 @@
     return best;
   }
 
-  // Deal the bank into packs of 7, spreading categories out. Every pack in a
-  // cycle uses different questions; after a cycle the deck is reshuffled.
+  // ---------- No-reuse dealing (from pack #12, 1 Jan 2027) ----------
+  // Packs #1-#11 were dealt by the reshuffling cycle below, which repeated
+  // questions. From pack #12 on, a question is never dealt twice: packs are
+  // taken in order from a fixed queue, so appending new questions to the
+  // bank can never change a pack that has already been dealt or bring a
+  // played question back.
+  //
+  // The queue starts with the 25 questions that had never been dealt by
+  // 31 Dec 2026 (the other 43 of the then-68-question bank are retired for
+  // good), ordered so the first packs spread their categories. Every
+  // question appended after those 68 joins the back of the queue in the
+  // order it was added. With 7 added a day and 7 dealt a day the queue
+  // holds steady, roughly 25 questions (about 3-4 packs) ahead.
+  //
+  // This only works while the bank is append-only: never remove, rename or
+  // reorder existing questions in questions.js, or the queue shifts and a
+  // question could be dealt again.
+  const NO_REUSE_FROM_PACK = 12; // 1 Jan 2027; pack #11 (31 Dec 2026) is unchanged
+  const LEGACY_BANK_SIZE = 68;   // bank size when no-reuse dealing was introduced
+  const UNPLAYED_AT_SWITCH = [
+    // Pack #12
+    "brands-world", "tv", "songs", "f1-sponsors", "cig-parts",
+    "rolling-tobacco", "poet-smokers",
+    // Pack #13
+    "cigar-brands", "smoke-albums", "footballer-smokers",
+    "president-smokers", "cigarette-other-languages", "nicotiana-species",
+    "place-name-brands",
+    // Pack #14
+    "smoke-film-titles", "golfer-smokers", "cigar-figures",
+    "playwright-smokers", "nicotine-songs", "smoke-phrases",
+    "discontinued-brands",
+    // Start of pack #15, completed by the next questions appended
+    "thinker-smokers", "jazz-smokers", "racing-driver-smokers",
+    "director-smokers",
+  ];
+
+  function noReuseQueue() {
+    const byId = new Map(BANK.map((q) => [q.id, q]));
+    const unplayed = UNPLAYED_AT_SWITCH.map((id) => byId.get(id)).filter(Boolean);
+    return unplayed.concat(BANK.slice(LEGACY_BANK_SIZE));
+  }
+
   function packFor(n) {
     if (SPECIALS[n]) return SPECIALS[n].questions.slice(0, ROUND_SIZE);
+    if (n >= NO_REUSE_FROM_PACK) {
+      // A special pack replaces a day's deal without consuming the queue,
+      // so it neither skips nor repeats any queued question.
+      const specialsSince = Object.keys(SPECIALS)
+        .filter((k) => Number(k) >= NO_REUSE_FROM_PACK && Number(k) < n).length;
+      const slot = (n - NO_REUSE_FROM_PACK - specialsSince) * ROUND_SIZE;
+      const pack = noReuseQueue().slice(slot, slot + ROUND_SIZE);
+      if (pack.length === ROUND_SIZE) {
+        return shuffle(pack, mulberry32(hashStr("cigillion-pack-" + n)));
+      }
+      // Emergency only: the queue has run dry because new questions stopped
+      // being added. Fall through to the old reshuffling deal rather than
+      // serving a short or broken pack.
+    }
+    return legacyPackFor(n);
+  }
+
+  // The original deal, kept for packs #1-#11 (so today's pack never changes
+  // under players) and as the emergency fallback above. It deals the bank
+  // into packs of 7, spreading categories out; every pack in a cycle uses
+  // different questions, then the deck is reshuffled, so questions repeat.
+  function legacyPackFor(n) {
     const perCycle = Math.max(1, Math.floor(BANK.length / ROUND_SIZE));
     const cycle = Math.floor((n - 1) / perCycle);
     const slot = (n - 1) % perCycle;
