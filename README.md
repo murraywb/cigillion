@@ -15,7 +15,7 @@ There's one pack a day, the same for everyone: 7 questions with 25 seconds each.
 
 ## How daily packs are chosen
 
-Pack #1 was 21 Dec 2026 (set by `LAUNCH` in `js/game.js`). The bank is dealt into packs of 7, spreading the categories so a pack rarely repeats one. With 61 questions you get 8 days of fresh packs before the deck is reshuffled. Adding or removing questions changes how packs are dealt, so ship bank changes just after midnight to keep a given day's pack the same for everyone.
+Pack #1 was 21 Dec 2026 (set by `LAUNCH` in `js/game.js`). The bank is dealt into packs of 7, spreading the categories so a pack rarely repeats one. With 68 questions you get 9 days of fresh packs before the deck is reshuffled. Adding or removing questions changes how packs are dealt, so ship bank changes just after midnight to keep a given day's pack the same for everyone.
 
 ## Running it
 
@@ -57,4 +57,4 @@ The percentage decides the bracket. Matching ignores case, punctuation, accents,
 
 - The rarity percentages are hand-estimated, not measured from real players. A small backend that logs answers would let them be computed from real data.
 - Facts were written from general knowledge and should be spot-checked before a public launch, especially the "Around the World" figures, which change over time.
-- The answer lists (about 2,800 answers across 61 questions) were widened by research passes. Most entries came from general knowledge, with only some checked against web sources. Obscure entries in the brand, cast-list and chemical questions are the likeliest to contain mistakes.
+- The answer lists (about 3,000 answers across 68 questions) were widened by research passes. Most entries came from general knowledge, with only some checked against web sources. Obscure entries in the brand, cast-list and chemical questions are the likeliest to contain mistakes.
